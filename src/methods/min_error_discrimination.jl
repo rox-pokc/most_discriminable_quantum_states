@@ -4,6 +4,11 @@ using LinearAlgebra
 
 include("../utils/Utils.jl")
 
+# for a given set of states find discr(set, k) using SDP
+# objective function: maximize sum(prior[i] * M_i * rho_i^k) for i=1 to N
+# constraints: POVM {M_i}
+#   M_i >= 0 for every i
+#   for i=1 to N sum(M_i) = I 
 function find_discriminability_sdp(set::Vector{Matrix{ComplexF64}}, prior::Vector{Float64}, d::Int64, N::Int64, k::Int64)
     model = Model(Mosek.Optimizer)
     set_optimizer_attribute(model, "LOG", 0)
@@ -18,6 +23,10 @@ function find_discriminability_sdp(set::Vector{Matrix{ComplexF64}}, prior::Vecto
     return objective_value(model), measurements
 end
 
+# dual to the previous SDP
+# objective function: minimize Tr(Y)
+# constraints: 
+#   Y >= prior[i] * rho_i^k for every i
 function find_discriminability_dual_sdp(set::Vector{Matrix{ComplexF64}}, prior::Vector{Float64}, d::Int64, N::Int64, k::Int64)
     model = Model(Mosek.Optimizer)
     set_silent(model) 
@@ -38,30 +47,8 @@ function find_discriminability_dual_sdp(set::Vector{Matrix{ComplexF64}}, prior::
     return value.(Y)
 end
 
-function ket_from_pure_density(rho::Matrix{ComplexF64})
-    vals, vecs = eigen(Hermitian(rho))
-    ψ = vecs[:, argmax(vals)]
-
-    # fix arbitrary global phase for numerical stability
-    idx = argmax(abs.(ψ))
-    ψ *= exp(-im * angle(ψ[idx]))
-
-    return ψ
-end
-
-# function construct_gram_matrix_vectors(states::Vector{Vector{ComplexF64}}, k::Int)
-#     N = length(states)
-#     G = zeros(ComplexF64, N, N)
-
-#     for i in 1:N
-#         for j in 1:N
-#             G[i, j] = (states[i]' * states[j])^k
-#         end
-#     end
-
-#     return Hermitian(G)
-# end
-
+# Gram matrix N X N matrix with entries
+#   G_ij = <psi_i|psi_j>^k
 function construct_gram_matrix(states::Vector{Vector{ComplexF64}}, k::Int64)
     gram = zeros(ComplexF64, length(states), length(states))
     for i in 1:length(states)
@@ -72,12 +59,14 @@ function construct_gram_matrix(states::Vector{Vector{ComplexF64}}, k::Int64)
     return gram
 end
 
+# for a given set of states find discr(set, k) using SDP with Gram matrix
+# objective function: maximize sum(prior[i] * <psi_i|W_i|psi_i>) for i=1 to N
+# constraints:
+#   W_i >= 0 for every i
+#   for i=1 to N sum(W_i) = G (sum up to Gram matrix)
 function find_discriminability_gram_matrix_sdp(set::Vector{Vector{ComplexF64}}, prior::Vector{Float64}, d::Int64, N::Int64, k::Int64)
     model = Model(Mosek.Optimizer)
     set_optimizer_attribute(model, "LOG", 0)
-    
-    # vectors = [ket_from_pure_density(rho) for rho in set]
-    # gram_matrix = construct_gram_matrix_vectors(vectors, k)
 
     gram_matrix = construct_gram_matrix(set, k)
 
@@ -89,7 +78,10 @@ function find_discriminability_gram_matrix_sdp(set::Vector{Vector{ComplexF64}}, 
     return objective_value(model), value.(W)
 end
 
-
+# dual to the previous SDP
+# objective function: minimize Tr(X*G)
+# constraints: 
+#   X >= prior[i] * |psi_i><psi_i| for every i
 function find_discriminability_dual_gram_matrix_sdp(set::Vector{Matrix{ComplexF64}}, prior::Vector{Float64}, d::Int64, N::Int64, k::Int64)
     model = Model(Mosek.Optimizer)
     set_optimizer_attribute(model, "LOG", 0)

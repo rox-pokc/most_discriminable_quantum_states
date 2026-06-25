@@ -5,8 +5,8 @@ struct State
     polar::Float64
     azimuthal::Float64
     density_matrix::Matrix{ComplexF64}
-    bloch_vector::Vector{Float64} #only for pure qubits
-    vector::Vector{ComplexF64} #only for pure
+    bloch_vector::Vector{Float64} # only for pure qubits
+    vector::Vector{ComplexF64} # only for pure
 end
 
 function State(radius::Float64, polar::Float64, azimuthal::Float64)
